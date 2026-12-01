@@ -11,12 +11,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const genreResults = document.getElementById('genreResults');
   const loadMoreBtn = document.getElementById('loadMoreBtn');
   const toggles = document.querySelectorAll('.toggle');
-  const filterBar = document.getElementById('filterBar');
-  const filtersBtn = document.getElementById('filtersBtn');
-  const filterPanel = document.getElementById('filterPanel');
-  const filterRating = document.getElementById('filterRating');
-  const filterDecade = document.getElementById('filterDecade');
-  const clearFiltersBtn = document.getElementById('clearFilters');
+  const filterWraps = document.querySelectorAll('.filter-wrap');
+  const filterRatingSelects = document.querySelectorAll('.filter-rating');
+  const filterDecadeSelects = document.querySelectorAll('.filter-decade');
+  const filterServiceSelects = document.querySelectorAll('.filter-service');
+  const filterRuntimeSelects = document.querySelectorAll('.filter-runtime');
+  const filterIncludedBoxes = document.querySelectorAll('.filter-included');
 
   let currentTab = 'title';
 
@@ -189,13 +189,18 @@ document.addEventListener('DOMContentLoaded', () => {
       length = formatRuntime(show.runtime);
     }
 
+    const streaming = Array.isArray(show.streaming) ? show.streaming : [];
+    const serviceNames = [...new Set(streaming.map(opt => opt.name).filter(Boolean))];
+    // "Included" means available with a subscription, free, or with ads. Rent and buy-only titles don't count.
+    const included = streaming.some(opt => ['subscription', 'free', 'ads'].includes(opt.type)) ? 'true' : 'false';
+
     const poster = safeUrl(show.poster);
     const posterHtml = poster
       ? `<img src="${escapeHtml(poster)}" alt="Poster for ${escapeHtml(title)}" loading="lazy" onerror="this.outerHTML='<div class=&quot;poster-fallback&quot;>No poster</div>'" />`
       : '<div class="poster-fallback">No poster</div>';
 
     return `
-      <article class="card" data-type="${isSeries ? 'tv' : 'movie'}" data-rating="${typeof show.rating === 'number' ? show.rating : ''}" data-year="${escapeHtml(year)}">
+      <article class="card" data-type="${isSeries ? 'tv' : 'movie'}" data-rating="${typeof show.rating === 'number' ? show.rating : ''}" data-year="${escapeHtml(year)}" data-runtime="${show.runtime || ''}" data-services="${escapeHtml(serviceNames.join('|'))}" data-included="${included}">
         <div class="poster">${posterHtml}</div>
         <div class="card-body">
           <h3 class="card-title">${escapeHtml(title)}${year ? ` <span class="year">(${escapeHtml(year)})</span>` : ''}</h3>
@@ -306,13 +311,47 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const DECADES = { '2020s': [2020, 2029], '2010s': [2010, 2019], '2000s': [2000, 2009], before2000: [1000, 1999] };
-  const filters = { minRating: 0, decade: '' };
+  const filters = { minRating: 0, decade: '', service: '', runtime: '', included: false };
+  const RUNTIME_RANGES = { short: [0, 89], medium: [90, 120], long: [121, Infinity] };
 
   function filtersActive() {
-    return filters.minRating > 0 || filters.decade !== '';
+    return filters.minRating > 0 || filters.decade !== '' || filters.service !== ''
+      || filters.runtime !== '' || filters.included;
+  }
+
+  // Lists the streaming services of every loaded title, so the dropdown offers what's on screen.
+  // It's only rebuilt when the list changes, so an open dropdown isn't disrupted.
+  let serviceListKey = '';
+  function rebuildServiceOptions() {
+    const names = new Set();
+    document.querySelectorAll('.card[data-services]').forEach(card => {
+      card.dataset.services.split('|').filter(Boolean).forEach(name => names.add(name));
+    });
+    const sorted = [...names].sort((a, b) => a.localeCompare(b));
+    const key = sorted.join('|');
+    if (key === serviceListKey) return;
+    serviceListKey = key;
+    filterServiceSelects.forEach(select => {
+      const current = select.value;
+      select.innerHTML = '<option value="">Any service</option>' +
+        sorted.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+      select.value = sorted.includes(current) ? current : '';
+    });
   }
 
   function passesFilters(card) {
+    if (filters.service) {
+      const names = (card.dataset.services || '').split('|');
+      if (!names.includes(filters.service)) return false;
+    }
+    if (filters.runtime) {
+      if (card.dataset.type === 'tv') return false; // shows have no single runtime
+      const minutes = parseInt(card.dataset.runtime, 10);
+      if (!minutes) return false;
+      const [from, to] = RUNTIME_RANGES[filters.runtime];
+      if (minutes < from || minutes > to) return false;
+    }
+    if (filters.included && card.dataset.included !== 'true') return false;
     if (filters.minRating) {
       const rating = parseFloat(card.dataset.rating);
       if (!(rating >= filters.minRating)) return false;
@@ -344,9 +383,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Shows the Filters button only when the visible tab has results.
   function updateFilterBar() {
-    const container = currentTab === 'genre' ? genreResults : titleResults;
-    filterBar.hidden = !container.querySelector('.card[data-type]');
-    filtersBtn.dataset.active = String(filtersActive());
+    filterWraps.forEach(wrap => {
+      wrap.querySelector('.filters-btn').dataset.active = String(filtersActive());
+    });
   }
 
   // Cards are hidden or shown from the type toggles and the filters together. Nothing is fetched
@@ -355,6 +394,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.card[data-type]').forEach(card => {
       card.hidden = !selectedTypes[card.dataset.type] || !passesFilters(card);
     });
+    rebuildServiceOptions();
     [titleResults, genreResults].forEach(container => {
       refreshSummary(container);
       updateOverviewToggles(container);
@@ -363,28 +403,76 @@ document.addEventListener('DOMContentLoaded', () => {
     updateFilterBar();
   }
 
+  // Keeps the Title and Genre popovers showing the same choices.
+  function syncFilterControls() {
+    filterRatingSelects.forEach(select => { select.value = String(filters.minRating); });
+    filterDecadeSelects.forEach(select => { select.value = filters.decade; });
+    filterServiceSelects.forEach(select => { select.value = filters.service; });
+    filterRuntimeSelects.forEach(select => { select.value = filters.runtime; });
+    filterIncludedBoxes.forEach(box => { box.checked = filters.included; });
+  }
+
   function clearFilters() {
     filters.minRating = 0;
     filters.decade = '';
-    filterRating.value = '0';
-    filterDecade.value = '';
+    filters.service = '';
+    filters.runtime = '';
+    filters.included = false;
+    syncFilterControls();
     applyTypeFilter();
   }
 
-  filtersBtn.addEventListener('click', () => {
-    const open = filterPanel.hidden;
-    filterPanel.hidden = !open;
-    filtersBtn.setAttribute('aria-expanded', String(open));
+  function setFilterPanel(wrap, open) {
+    wrap.querySelector('.filter-panel').hidden = !open;
+    wrap.querySelector('.filters-btn').setAttribute('aria-expanded', String(open));
+  }
+
+  // Only one popover is open at a time. Closing happens on the button, outside clicks and Escape.
+  function closeFilterPanels(except) {
+    filterWraps.forEach(wrap => {
+      if (wrap !== except) setFilterPanel(wrap, false);
+    });
+  }
+
+  filterWraps.forEach(wrap => {
+    wrap.querySelector('.filters-btn').addEventListener('click', () => {
+      const open = wrap.querySelector('.filter-panel').hidden;
+      closeFilterPanels(wrap);
+      setFilterPanel(wrap, open);
+    });
   });
-  filterRating.addEventListener('change', () => {
-    filters.minRating = Number(filterRating.value);
-    applyTypeFilter();
+
+  // Each control reads its value into the shared filters, syncs the other popover, and reapplies.
+  function bindFilter(selects, event, read) {
+    selects.forEach(control => {
+      control.addEventListener(event, () => {
+        read(control);
+        syncFilterControls();
+        applyTypeFilter();
+      });
+    });
+  }
+
+  bindFilter(filterRatingSelects, 'change', c => { filters.minRating = Number(c.value); });
+  bindFilter(filterDecadeSelects, 'change', c => { filters.decade = c.value; });
+  bindFilter(filterServiceSelects, 'change', c => { filters.service = c.value; });
+  bindFilter(filterRuntimeSelects, 'change', c => { filters.runtime = c.value; });
+  bindFilter(filterIncludedBoxes, 'change', c => { filters.included = c.checked; });
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.filter-wrap')) closeFilterPanels(null);
   });
-  filterDecade.addEventListener('change', () => {
-    filters.decade = filterDecade.value;
-    applyTypeFilter();
+
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    const open = [...filterWraps].find(wrap => !wrap.querySelector('.filter-panel').hidden);
+    if (!open) return;
+    const button = open.querySelector('.filters-btn');
+    closeFilterPanels(null);
+    button.focus();
   });
-  clearFiltersBtn.addEventListener('click', clearFilters);
+
+
 
   // A fetch of 'both' covers any selection; a fetch of one type only covers that type.
   function covers(fetchedType, wantedType) {

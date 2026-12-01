@@ -45,6 +45,52 @@
             <button type="button" class="toggle" data-type="movie" aria-pressed="true">Movies</button>
             <button type="button" class="toggle" data-type="tv" aria-pressed="true">TV Shows</button>
           </div>
+          <div class="filter-wrap">
+            <button type="button" class="filters-btn" aria-expanded="false">Filters</button>
+            <div class="filter-panel" hidden>
+              <label class="filter-field">
+                <span>Streaming service</span>
+                <select class="filter-service">
+                  <option value="">Any service</option>
+                </select>
+              </label>
+              <label class="filter-field">
+                <span>Minimum rating</span>
+                <select class="filter-rating">
+                  <option value="0">Any</option>
+                  <option value="6">6+</option>
+                  <option value="7">7+</option>
+                  <option value="8">8+</option>
+                </select>
+              </label>
+              <label class="filter-field">
+                <span>Release year</span>
+                <select class="filter-decade">
+                  <option value="">Any</option>
+                  <option value="2020s">2020s</option>
+                  <option value="2010s">2010s</option>
+                  <option value="2000s">2000s</option>
+                  <option value="before2000">Before 2000</option>
+                </select>
+              </label>
+              <label class="filter-field">
+                <span>Runtime (movies)</span>
+                <select class="filter-runtime">
+                  <option value="">Any</option>
+                  <option value="short">Under 90 min</option>
+                  <option value="medium">90 to 120 min</option>
+                  <option value="long">Over 2 hours</option>
+                </select>
+              </label>
+              <label class="filter-check">
+                <input type="checkbox" class="filter-included" />
+                <span>Subscription &amp; free</span>
+              </label>
+              <div class="filter-actions">
+                <button type="button" class="link-btn" data-clear-filters>Clear filters</button>
+              </div>
+            </div>
+          </div>
           <button type="submit" class="btn-primary">Search</button>
         </form>
       </div>
@@ -59,36 +105,56 @@
             <button type="button" class="toggle" data-type="movie" aria-pressed="true">Movies</button>
             <button type="button" class="toggle" data-type="tv" aria-pressed="true">TV Shows</button>
           </div>
+          <div class="filter-wrap">
+            <button type="button" class="filters-btn" aria-expanded="false">Filters</button>
+            <div class="filter-panel" hidden>
+              <label class="filter-field">
+                <span>Streaming service</span>
+                <select class="filter-service">
+                  <option value="">Any service</option>
+                </select>
+              </label>
+              <label class="filter-field">
+                <span>Minimum rating</span>
+                <select class="filter-rating">
+                  <option value="0">Any</option>
+                  <option value="6">6+</option>
+                  <option value="7">7+</option>
+                  <option value="8">8+</option>
+                </select>
+              </label>
+              <label class="filter-field">
+                <span>Release year</span>
+                <select class="filter-decade">
+                  <option value="">Any</option>
+                  <option value="2020s">2020s</option>
+                  <option value="2010s">2010s</option>
+                  <option value="2000s">2000s</option>
+                  <option value="before2000">Before 2000</option>
+                </select>
+              </label>
+              <label class="filter-field">
+                <span>Runtime (movies)</span>
+                <select class="filter-runtime">
+                  <option value="">Any</option>
+                  <option value="short">Under 90 min</option>
+                  <option value="medium">90 to 120 min</option>
+                  <option value="long">Over 2 hours</option>
+                </select>
+              </label>
+              <label class="filter-check">
+                <input type="checkbox" class="filter-included" />
+                <span>Subscription &amp; free</span>
+              </label>
+              <div class="filter-actions">
+                <button type="button" class="link-btn" data-clear-filters>Clear filters</button>
+              </div>
+            </div>
+          </div>
           <button type="submit" class="btn-primary">Browse</button>
         </form>
       </div>
     </section>
-
-    <div class="filter-bar" id="filterBar" hidden>
-      <button type="button" class="filters-btn" id="filtersBtn" aria-expanded="false" aria-controls="filterPanel">Filters</button>
-      <div class="filter-panel" id="filterPanel" hidden>
-        <label class="filter-field">
-          <span>Minimum rating</span>
-          <select id="filterRating">
-            <option value="0">Any</option>
-            <option value="6">6+</option>
-            <option value="7">7+</option>
-            <option value="8">8+</option>
-          </select>
-        </label>
-        <label class="filter-field">
-          <span>Release year</span>
-          <select id="filterDecade">
-            <option value="">Any</option>
-            <option value="2020s">2020s</option>
-            <option value="2010s">2010s</option>
-            <option value="2000s">2000s</option>
-            <option value="before2000">Before 2000</option>
-          </select>
-        </label>
-        <button type="button" class="link-btn" id="clearFilters">Clear filters</button>
-      </div>
-    </div>
 
     <section id="titleResults" class="results" aria-live="polite" data-results="title"></section>
 

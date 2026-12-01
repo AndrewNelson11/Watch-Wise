@@ -592,7 +592,23 @@ a {
   }
 
   .btn-primary {
-    flex: 1 1 100%;
+    flex: 1 1 calc(50% - 5px);
+  }
+
+  .filter-wrap {
+    flex: 1 1 calc(50% - 5px);
+  }
+
+  .filters-btn {
+    width: 100%;
+  }
+
+  .filter-panel {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-height: 70vh;
+    overflow-y: auto;
   }
 
   .search-form select,
@@ -628,13 +644,6 @@ a {
 
   .search-head {
     margin-bottom: 12px;
-  }
-
-  .search-form input,
-  .search-form select,
-  .btn-primary,
-  .type-toggle {
-    height: 44px;
   }
 
   .results {
@@ -691,23 +700,21 @@ a {
   }
 }
 
-/* Filters: a small collapsed button above the results */
+/* Filters: a button in the search row that opens a popover over the results */
 
-.filter-bar {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  margin-top: 18px;
+.filter-wrap {
+  position: relative;
+  flex: none;
 }
 
 .filters-btn {
-  height: 34px;
-  padding: 0 14px;
+  height: 46px;
+  padding: 0 18px;
   border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
+  border-radius: 10px;
+  background: var(--bg);
   color: var(--text-soft);
-  font: 600 0.85rem var(--font-body);
+  font: 600 0.95rem var(--font-body);
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
 }
@@ -730,16 +737,19 @@ a {
 }
 
 .filter-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  flex-direction: column;
   gap: 12px;
-  width: 100%;
-  margin-top: 10px;
-  padding: 12px 14px;
-  background: var(--surface);
+  width: 300px;
+  padding: 14px;
+  background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: 12px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
 }
 
 .filter-field {
@@ -751,19 +761,41 @@ a {
 }
 
 .filter-field select {
-  height: 36px;
-  min-width: 140px;
+  height: 38px;
+  width: 100%;
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg);
   color: var(--text);
-  font: 400 0.9rem var(--font-body);
+  font: 400 0.95rem var(--font-body);
   cursor: pointer;
 }
 
+.filter-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-soft);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.filter-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.filter-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .link-btn {
-  padding: 0 0 8px;
+  padding: 0;
   border: 0;
   background: none;
   color: var(--accent);
@@ -771,6 +803,25 @@ a {
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+/* Search row: the input, toggles, Filters and Search share one height */
+
+.search-form input,
+.search-form select,
+.type-toggle,
+.filters-btn,
+.btn-primary {
+  height: 46px;
+}
+
+.btn-primary {
+  padding: 0 28px;
+  font: 600 0.95rem var(--font-body);
+}
+
+.search-form .toggle {
+  font-size: 0.95rem;
 }
 
 /* Loading placeholders */
