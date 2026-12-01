@@ -16,7 +16,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const filterDecadeSelects = document.querySelectorAll('.filter-decade');
   const filterServiceSelects = document.querySelectorAll('.filter-service');
   const filterRuntimeSelects = document.querySelectorAll('.filter-runtime');
-  const filterIncludedBoxes = document.querySelectorAll('.filter-included');
+  const filterFreeButtons = document.querySelectorAll('.filter-free');
+  const activeFilters = document.getElementById('activeFilters');
 
   let currentTab = 'title';
 
@@ -190,9 +191,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const streaming = Array.isArray(show.streaming) ? show.streaming : [];
-    const serviceNames = [...new Set(streaming.map(opt => opt.name).filter(Boolean))];
-    // "Included" means available with a subscription, free, or with ads. Rent and buy-only titles don't count.
-    const included = streaming.some(opt => ['subscription', 'free', 'ads'].includes(opt.type)) ? 'true' : 'false';
+    const serviceNames = [...new Set(streaming.map(opt => normalizeService(opt.name)).filter(Boolean))];
+    // "Free" means free to watch or free with ads. Subscription-only and rent/buy titles don't count.
+    const free = streaming.some(opt => ['free', 'ads'].includes(opt.type)) ? 'true' : 'false';
 
     const poster = safeUrl(show.poster);
     const posterHtml = poster
@@ -200,7 +201,7 @@ document.addEventListener('DOMContentLoaded', () => {
       : '<div class="poster-fallback">No poster</div>';
 
     return `
-      <article class="card" data-type="${isSeries ? 'tv' : 'movie'}" data-rating="${typeof show.rating === 'number' ? show.rating : ''}" data-year="${escapeHtml(year)}" data-runtime="${show.runtime || ''}" data-services="${escapeHtml(serviceNames.join('|'))}" data-included="${included}">
+      <article class="card" data-type="${isSeries ? 'tv' : 'movie'}" data-rating="${typeof show.rating === 'number' ? show.rating : ''}" data-year="${escapeHtml(year)}" data-runtime="${show.runtime || ''}" data-services="${escapeHtml(serviceNames.join('|'))}" data-free="${free}">
         <div class="poster">${posterHtml}</div>
         <div class="card-body">
           <h3 class="card-title">${escapeHtml(title)}${year ? ` <span class="year">(${escapeHtml(year)})</span>` : ''}</h3>
@@ -311,12 +312,23 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const DECADES = { '2020s': [2020, 2029], '2010s': [2010, 2019], '2000s': [2000, 2009], before2000: [1000, 1999] };
-  const filters = { minRating: 0, decade: '', service: '', runtime: '', included: false };
+  const filters = { minRating: 0, decade: '', service: '', runtime: '', free: false };
   const RUNTIME_RANGES = { short: [0, 89], medium: [90, 120], long: [121, Infinity] };
 
   function filtersActive() {
     return filters.minRating > 0 || filters.decade !== '' || filters.service !== ''
-      || filters.runtime !== '' || filters.included;
+      || filters.runtime !== '' || filters.free;
+  }
+
+  // Merges service variants into one name, e.g. "Apple TV Store" and "Apple TV Amazon Channel"
+  // both become "Apple TV", and "Amazon Prime Video" becomes "Prime Video".
+  function normalizeService(raw) {
+    const name = String(raw || '').trim();
+    if (/^apple tv/i.test(name)) return 'Apple TV';
+    if (/^(amazon )?prime video/i.test(name)) return 'Prime Video';
+    return name
+      .replace(/\s+(amazon channel|amazon store|store|channel)$/i, '')
+      .replace(/\s+with ads$/i, '');
   }
 
   // Lists the streaming services of every loaded title, so the dropdown offers what's on screen.
@@ -351,7 +363,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const [from, to] = RUNTIME_RANGES[filters.runtime];
       if (minutes < from || minutes > to) return false;
     }
-    if (filters.included && card.dataset.included !== 'true') return false;
+    if (filters.free && card.dataset.free !== 'true') return false;
     if (filters.minRating) {
       const rating = parseFloat(card.dataset.rating);
       if (!(rating >= filters.minRating)) return false;
@@ -395,6 +407,7 @@ document.addEventListener('DOMContentLoaded', () => {
       card.hidden = !selectedTypes[card.dataset.type] || !passesFilters(card);
     });
     rebuildServiceOptions();
+    renderActiveFilters();
     [titleResults, genreResults].forEach(container => {
       refreshSummary(container);
       updateOverviewToggles(container);
@@ -409,7 +422,8 @@ document.addEventListener('DOMContentLoaded', () => {
     filterDecadeSelects.forEach(select => { select.value = filters.decade; });
     filterServiceSelects.forEach(select => { select.value = filters.service; });
     filterRuntimeSelects.forEach(select => { select.value = filters.runtime; });
-    filterIncludedBoxes.forEach(box => { box.checked = filters.included; });
+    filterFreeButtons.forEach(button => button.setAttribute('aria-pressed', String(filters.free)));
+    renderActiveFilters();
   }
 
   function clearFilters() {
@@ -417,7 +431,7 @@ document.addEventListener('DOMContentLoaded', () => {
     filters.decade = '';
     filters.service = '';
     filters.runtime = '';
-    filters.included = false;
+    filters.free = false;
     syncFilterControls();
     applyTypeFilter();
   }
@@ -457,7 +471,59 @@ document.addEventListener('DOMContentLoaded', () => {
   bindFilter(filterDecadeSelects, 'change', c => { filters.decade = c.value; });
   bindFilter(filterServiceSelects, 'change', c => { filters.service = c.value; });
   bindFilter(filterRuntimeSelects, 'change', c => { filters.runtime = c.value; });
-  bindFilter(filterIncludedBoxes, 'change', c => { filters.included = c.checked; });
+  filterFreeButtons.forEach(button => {
+    button.addEventListener('click', () => {
+      filters.free = !filters.free;
+      syncFilterControls();
+      applyTypeFilter();
+    });
+  });
+
+  // Each active filter shows as a removable chip above the results.
+  const FILTER_LABELS = {
+    service: value => value,
+    minRating: value => `${value}+ rating`,
+    decade: value => ({ '2020s': '2020s', '2010s': '2010s', '2000s': '2000s', before2000: 'Before 2000' })[value],
+    runtime: value => ({ short: 'Under 90 min', medium: '90 to 120 min', long: 'Over 2 hours' })[value],
+    free: () => 'Free'
+  };
+
+  function activeFilterList() {
+    const list = [];
+    if (filters.service) list.push({ key: 'service', label: filters.service });
+    if (filters.minRating) list.push({ key: 'minRating', label: FILTER_LABELS.minRating(filters.minRating) });
+    if (filters.decade) list.push({ key: 'decade', label: FILTER_LABELS.decade(filters.decade) });
+    if (filters.runtime) list.push({ key: 'runtime', label: FILTER_LABELS.runtime(filters.runtime) });
+    if (filters.free) list.push({ key: 'free', label: FILTER_LABELS.free() });
+    return list;
+  }
+
+  function renderActiveFilters() {
+    const list = activeFilterList();
+    activeFilters.hidden = list.length === 0;
+    if (list.length === 0) {
+      activeFilters.innerHTML = '';
+      return;
+    }
+    activeFilters.innerHTML = list.map(item =>
+      `<span class="active-chip">${escapeHtml(item.label)}<button type="button" class="chip-x" data-remove-filter="${item.key}" aria-label="Remove ${escapeHtml(item.label)} filter">×</button></span>`
+    ).join('') + '<button type="button" class="link-btn" data-clear-filters>Clear all</button>';
+  }
+
+  function removeFilter(key) {
+    if (key === 'service') filters.service = '';
+    if (key === 'minRating') filters.minRating = 0;
+    if (key === 'decade') filters.decade = '';
+    if (key === 'runtime') filters.runtime = '';
+    if (key === 'free') filters.free = false;
+    syncFilterControls();
+    applyTypeFilter();
+  }
+
+  activeFilters.addEventListener('click', e => {
+    const remove = e.target.closest('[data-remove-filter]');
+    if (remove) removeFilter(remove.dataset.removeFilter);
+  });
 
   document.addEventListener('click', e => {
     if (!e.target.closest('.filter-wrap')) closeFilterPanels(null);

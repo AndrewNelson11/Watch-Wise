@@ -772,21 +772,73 @@ a {
   cursor: pointer;
 }
 
-.filter-check {
+.filter-free {
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text-soft);
+  font: 600 0.95rem var(--font-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.filter-free:hover {
+  border-color: var(--muted);
+}
+
+.filter-free[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Active filter chips, shown above the results only when a filter is on */
+
+.active-filters {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  color: var(--text-soft);
-  font-size: 0.9rem;
+  margin-top: 16px;
+}
+
+.active-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px 3px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: rgba(255, 183, 3, 0.1);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.chip-x {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
   cursor: pointer;
 }
 
-.filter-check input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
+.chip-x:hover,
+.chip-x:focus-visible {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.active-filters .link-btn {
+  margin-left: 4px;
 }
 
 .filter-actions {

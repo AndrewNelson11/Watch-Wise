@@ -82,12 +82,12 @@
                   <option value="long">Over 2 hours</option>
                 </select>
               </label>
-              <label class="filter-check">
-                <input type="checkbox" class="filter-included" />
-                <span>Subscription &amp; free</span>
-              </label>
+              <div class="filter-field">
+                <span>Price</span>
+                <button type="button" class="filter-free" aria-pressed="false">Free</button>
+              </div>
               <div class="filter-actions">
-                <button type="button" class="link-btn" data-clear-filters>Clear filters</button>
+                <button type="button" class="link-btn" data-clear-filters>Clear all</button>
               </div>
             </div>
           </div>
@@ -142,12 +142,12 @@
                   <option value="long">Over 2 hours</option>
                 </select>
               </label>
-              <label class="filter-check">
-                <input type="checkbox" class="filter-included" />
-                <span>Subscription &amp; free</span>
-              </label>
+              <div class="filter-field">
+                <span>Price</span>
+                <button type="button" class="filter-free" aria-pressed="false">Free</button>
+              </div>
               <div class="filter-actions">
-                <button type="button" class="link-btn" data-clear-filters>Clear filters</button>
+                <button type="button" class="link-btn" data-clear-filters>Clear all</button>
               </div>
             </div>
           </div>
@@ -155,6 +155,8 @@
         </form>
       </div>
     </section>
+
+    <div class="active-filters" id="activeFilters" hidden></div>
 
     <section id="titleResults" class="results" aria-live="polite" data-results="title"></section>
 
