@@ -431,9 +431,26 @@ document.addEventListener('DOMContentLoaded', () => {
     filters.decade = '';
     filters.service = '';
     filters.runtime = '';
+    const wasFree = filters.free;
     filters.free = false;
     syncFilterControls();
-    applyTypeFilter();
+    if (wasFree) refetchForFree();
+    else applyTypeFilter();
+  }
+
+  // Turning Free on or off changes what the server returns, so the current search or genre is fetched again.
+  function refetchForFree() {
+    if (lastTitleQuery) runTitleSearch(lastTitleQuery);
+    if (genreState.genre) loadGenreResults(true, true);
+    if (!lastTitleQuery && !genreState.genre) applyTypeFilter();
+  }
+
+  function setFree(value) {
+    const changed = filters.free !== value;
+    filters.free = value;
+    syncFilterControls();
+    if (changed) refetchForFree();
+    else applyTypeFilter();
   }
 
   function setFilterPanel(wrap, open) {
@@ -472,11 +489,7 @@ document.addEventListener('DOMContentLoaded', () => {
   bindFilter(filterServiceSelects, 'change', c => { filters.service = c.value; });
   bindFilter(filterRuntimeSelects, 'change', c => { filters.runtime = c.value; });
   filterFreeButtons.forEach(button => {
-    button.addEventListener('click', () => {
-      filters.free = !filters.free;
-      syncFilterControls();
-      applyTypeFilter();
-    });
+    button.addEventListener('click', () => setFree(!filters.free));
   });
 
   // Each active filter shows as a removable chip above the results.
@@ -515,7 +528,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (key === 'minRating') filters.minRating = 0;
     if (key === 'decade') filters.decade = '';
     if (key === 'runtime') filters.runtime = '';
-    if (key === 'free') filters.free = false;
+    if (key === 'free') {
+      setFree(false);
+      return;
+    }
     syncFilterControls();
     applyTypeFilter();
   }
@@ -646,9 +662,13 @@ document.addEventListener('DOMContentLoaded', () => {
     titleFetchedType = null;
     showSkeleton(titleResults);
     try {
-      const data = await apiGet({ action: 'search', query, type });
+      const data = await apiGet({ action: 'search', query, type, free: filters.free ? '1' : '0' });
       titleFetchedType = type;
       if (!Array.isArray(data) || data.length === 0) {
+        if (filters.free) {
+          showMessage(titleResults, `No free matches for "${query}"`, 'Free means free to watch or free with ads in the US. Turn Free off to see subscription and rental options.');
+          return;
+        }
         const hint = type === 'both'
           ? 'Check the spelling and try again.'
           : 'Check the spelling, or turn on both Movies and TV Shows to search everything.';
@@ -735,6 +755,7 @@ document.addEventListener('DOMContentLoaded', () => {
         action: 'browse',
         type: genreState.type,
         genre: genreState.genre,
+        free: filters.free ? '1' : '0',
         page: genreState.page + 1
       });
       genreState.page = data.page || genreState.page + 1;
@@ -756,7 +777,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const summary = summaryHtml(newShows.length, `for ${genreState.label}`, only);
       const grid = newShows.map(cardHtml).join('');
       if (reset) {
-        genreResults.innerHTML = summary + (grid ? `<div class="grid">${grid}</div>` : '<p class="message">No results found.</p>');
+        genreResults.innerHTML = summary + (grid ? `<div class="grid">${grid}</div>` : (filters.free ? '<p class="message">No free titles found for this genre. Try another genre or turn Free off.</p>' : '<p class="message">No results found.</p>'));
       } else if (grid) {
         genreResults.querySelector('.grid').insertAdjacentHTML('beforeend', grid);
       }

@@ -186,6 +186,11 @@ function normalizeText(value) {
 // title (stable and hard to game), nudged by TMDB's popularity score. An exact or starting-with
 // title match gets a boost so "Batman" still puts Batman first, but an obscure title with the
 // same name can't beat a famous one.
+// True when a title can be watched in the US without a subscription (free or free with ads).
+function isFree(show) {
+  return show.streaming.some(opt => opt.type === 'free' || opt.type === 'ads');
+}
+
 function relevanceScore(item, query) {
   const q = normalizeText(query);
   const t = normalizeText(item.title || item.name);
@@ -198,6 +203,7 @@ function relevanceScore(item, query) {
 export default async function handler(request, response) {
   const { action, query = '', type = 'movie', genre = '', page = '1', imdb = '' } = request.query;
   const mediaType = type === 'series' ? 'tv' : 'movie';
+  const freeOnly = request.query.free === '1'; // free to watch or free with ads, no subscription needed
 
   try {
     if (action === 'streaming') {
@@ -243,7 +249,7 @@ export default async function handler(request, response) {
       const candidates = items
         .map(item => ({ item, score: relevanceScore(item, q) }))
         .sort((a, b) => b.score - a.score)
-        .slice(0, 20);
+        .slice(0, freeOnly ? 40 : 20);
       const detailed = await Promise.all(
         candidates.map(async ({ item, score }) => {
           const show = await detailsFor(item);
@@ -251,7 +257,7 @@ export default async function handler(request, response) {
         })
       );
       const shows = detailed
-        .filter(Boolean)
+        .filter(x => x && (!freeOnly || isFree(x.show)))
         .sort((a, b) => b.score - a.score)
         .slice(0, SEARCH_LIMIT)
         .map(x => x.show);
@@ -305,9 +311,10 @@ export default async function handler(request, response) {
           tmdb(`/discover/${kind}`, {
             ...kindFilters[i],
             sort_by: 'popularity.desc',
-            'vote_count.gte': kind === 'movie' ? '500' : '250',
+            // Free titles have fewer votes, so the minimum is lower in free mode.
+            'vote_count.gte': freeOnly ? (kind === 'movie' ? '100' : '50') : (kind === 'movie' ? '500' : '250'),
             watch_region: COUNTRY,
-            with_watch_monetization_types: 'flatrate|free|ads|rent|buy',
+            with_watch_monetization_types: freeOnly ? 'free|ads' : 'flatrate|free|ads|rent|buy',
             include_adult: 'false',
             language: 'en-US',
             page: String(tmdbPage)
@@ -329,7 +336,7 @@ export default async function handler(request, response) {
       });
       items.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
 
-      const results = await withDetails(items);
+      const results = (await withDetails(items)).filter(show => !freeOnly || isFree(show));
       response.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate');
       return response.status(200).json({ results, page: pageNum, hasMore, types: kinds });
     }
