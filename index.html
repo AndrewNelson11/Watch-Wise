@@ -64,6 +64,32 @@
       </div>
     </section>
 
+    <div class="filter-bar" id="filterBar" hidden>
+      <button type="button" class="filters-btn" id="filtersBtn" aria-expanded="false" aria-controls="filterPanel">Filters</button>
+      <div class="filter-panel" id="filterPanel" hidden>
+        <label class="filter-field">
+          <span>Minimum rating</span>
+          <select id="filterRating">
+            <option value="0">Any</option>
+            <option value="6">6+</option>
+            <option value="7">7+</option>
+            <option value="8">8+</option>
+          </select>
+        </label>
+        <label class="filter-field">
+          <span>Release year</span>
+          <select id="filterDecade">
+            <option value="">Any</option>
+            <option value="2020s">2020s</option>
+            <option value="2010s">2010s</option>
+            <option value="2000s">2000s</option>
+            <option value="before2000">Before 2000</option>
+          </select>
+        </label>
+        <button type="button" class="link-btn" id="clearFilters">Clear filters</button>
+      </div>
+    </div>
+
     <section id="titleResults" class="results" aria-live="polite" data-results="title"></section>
 
     <section id="genreResults" class="results" aria-live="polite" data-results="genre" hidden></section>

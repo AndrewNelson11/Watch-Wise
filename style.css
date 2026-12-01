@@ -691,9 +691,141 @@ a {
   }
 }
 
+/* Filters: a small collapsed button above the results */
+
+.filter-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-top: 18px;
+}
+
+.filters-btn {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-soft);
+  font: 600 0.85rem var(--font-body);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.filters-btn:hover,
+.filters-btn[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.filters-btn[data-active="true"]::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+.filter-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.filter-field select {
+  height: 36px;
+  min-width: 140px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: 400 0.9rem var(--font-body);
+  cursor: pointer;
+}
+
+.link-btn {
+  padding: 0 0 8px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 600 0.88rem var(--font-body);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* Loading placeholders */
+
+.card-skeleton {
+  pointer-events: none;
+}
+
+.card-skeleton .poster {
+  aspect-ratio: 2 / 3;
+  height: auto;
+}
+
+.skel {
+  background: linear-gradient(90deg, var(--surface-2) 25%, #2b3a59 50%, var(--surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 8px;
+}
+
+.skel-line {
+  height: 12px;
+  margin-bottom: 10px;
+  border-radius: 6px;
+}
+
+.skel-line.w40 { width: 40%; }
+.skel-line.w60 { width: 60%; }
+.skel-line.w80 { width: 80%; }
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* Error messages */
+
+.message.error h3 {
+  color: var(--text);
+}
+
+.btn-small {
+  height: 36px;
+  margin-top: 12px;
+  padding: 0 16px;
+  font-size: 0.9rem;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation-duration: 2.4s;
+  }
+
+  .skel {
+    animation: none;
   }
 
   * {

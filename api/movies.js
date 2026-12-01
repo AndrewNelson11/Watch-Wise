@@ -259,6 +259,24 @@ export default async function handler(request, response) {
       return response.status(200).json(shows);
     }
 
+    if (action === 'trending') {
+      // What people are watching this week, movies and shows together. The page's toggles decide
+      // which of the two is shown. Only titles with a US way to watch are kept.
+      const [movies, tv] = await Promise.all([
+        tmdb('/trending/movie/week', { language: 'en-US' }),
+        tmdb('/trending/tv/week', { language: 'en-US' })
+      ]);
+      const items = [
+        ...(movies.results || []).slice(0, 15).map(r => ({ ...r, mediaType: 'movie' })),
+        ...(tv.results || []).slice(0, 15).map(r => ({ ...r, mediaType: 'tv' }))
+      ].sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+      const shows = (await withDetails(items))
+        .filter(show => show.streaming.length > 0)
+        .slice(0, 20);
+      response.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate');
+      return response.status(200).json(shows);
+    }
+
     if (action === 'browse') {
       const entry = GENRES.find(g => g.slug === genre);
       if (!entry) return response.status(400).json({ error: 'Unknown genre' });

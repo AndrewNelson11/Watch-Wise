@@ -11,8 +11,35 @@ document.addEventListener('DOMContentLoaded', () => {
   const genreResults = document.getElementById('genreResults');
   const loadMoreBtn = document.getElementById('loadMoreBtn');
   const toggles = document.querySelectorAll('.toggle');
+  const filterBar = document.getElementById('filterBar');
+  const filtersBtn = document.getElementById('filtersBtn');
+  const filterPanel = document.getElementById('filterPanel');
+  const filterRating = document.getElementById('filterRating');
+  const filterDecade = document.getElementById('filterDecade');
+  const clearFiltersBtn = document.getElementById('clearFilters');
+
+  let currentTab = 'title';
 
   // ---------- Helpers ----------
+  const FRIENDLY = {
+    offline: {
+      heading: "Can't reach the movie service",
+      message: 'Check your internet connection, then try again.'
+    },
+    rateLimit: {
+      heading: 'Lots of searches right now',
+      message: 'Please wait a minute, then try again.'
+    },
+    unavailable: {
+      heading: 'The movie service is unavailable',
+      message: "It isn't responding right now. Please try again in a few minutes."
+    },
+    generic: {
+      heading: "Those results didn't load",
+      message: 'Please try again in a moment.'
+    }
+  };
+
   async function apiGet(params) {
     // Every request goes to the serverless function at /api/movies, which holds the API keys.
     const url = new URL('/api/movies', window.location.origin);
@@ -22,16 +49,17 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       response = await fetch(url);
     } catch {
-      throw new Error('Could not reach the server. Check your internet connection and try again.');
+      const err = new Error(FRIENDLY.offline.message);
+      err.friendly = FRIENDLY.offline;
+      throw err;
     }
 
     if (!response.ok) {
-      let message = 'The movie service had a problem. Try again in a moment.';
-      if (response.status === 429) message = 'Too many requests right now. Wait a minute and try again.';
-      if (response.status === 401 || response.status === 403) {
-        message = 'The movie service rejected the server token. Check the TMDB_ACCESS_TOKEN setting.';
-      }
-      const err = new Error(message);
+      let kind = 'generic';
+      if (response.status === 429) kind = 'rateLimit';
+      else if (response.status >= 500 || response.status === 401 || response.status === 403) kind = 'unavailable';
+      const err = new Error(FRIENDLY[kind].message);
+      err.friendly = FRIENDLY[kind];
       err.status = response.status;
       throw err;
     }
@@ -167,7 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
       : '<div class="poster-fallback">No poster</div>';
 
     return `
-      <article class="card" data-type="${isSeries ? 'tv' : 'movie'}">
+      <article class="card" data-type="${isSeries ? 'tv' : 'movie'}" data-rating="${typeof show.rating === 'number' ? show.rating : ''}" data-year="${escapeHtml(year)}">
         <div class="poster">${posterHtml}</div>
         <div class="card-body">
           <h3 class="card-title">${escapeHtml(title)}${year ? ` <span class="year">(${escapeHtml(year)})</span>` : ''}</h3>
@@ -188,14 +216,48 @@ document.addEventListener('DOMContentLoaded', () => {
       </article>`;
   }
 
-  function showLoading(container) {
+  // ---------- Loading, messages and errors ----------
+  // Placeholder cards in the same grid as real results, so the page doesn't jump when they arrive.
+  function showSkeleton(container, count = 6) {
     container.hidden = false;
-    container.innerHTML = '<div class="status"><span class="spinner"></span><span>Searching…</span></div>';
+    const cards = Array.from({ length: count }, () => `
+      <div class="card card-skeleton" aria-hidden="true">
+        <div class="poster skel"></div>
+        <div class="card-body">
+          <div class="skel skel-line w60"></div>
+          <div class="skel skel-line w40"></div>
+          <div class="skel skel-line w80"></div>
+          <div class="skel skel-line"></div>
+          <div class="skel skel-line w40"></div>
+        </div>
+      </div>`).join('');
+    container.innerHTML = `<p class="sr-only">Loading results</p><div class="grid">${cards}</div>`;
   }
 
-  function showMessage(container, heading, body, isError = false) {
+  function showMessage(container, heading, body) {
     container.hidden = false;
-    container.innerHTML = `<div class="message${isError ? ' error' : ''}"><h3>${escapeHtml(heading)}</h3><p>${escapeHtml(body)}</p></div>`;
+    container.innerHTML = `<div class="message"><h3>${escapeHtml(heading)}</h3><p>${escapeHtml(body)}</p></div>`;
+  }
+
+  // Shows a plain-language error with a Try again button. With append, the error is added below
+  // existing results instead of replacing them (used when Load more fails).
+  function showError(container, err, retry, { append = false } = {}) {
+    const info = err.friendly || FRIENDLY.generic;
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `<div class="message error">
+        <h3>${escapeHtml(info.heading)}</h3>
+        <p>${escapeHtml(err.message || info.message)}</p>
+        ${retry ? '<button type="button" class="btn-secondary btn-small" data-retry>Try again</button>' : ''}
+      </div>`;
+    const node = wrap.firstElementChild;
+    if (append) {
+      container.querySelectorAll('.message.error').forEach(old => old.remove());
+    } else {
+      container.hidden = false;
+      container.innerHTML = '';
+    }
+    container.appendChild(node);
+    if (retry) node.querySelector('[data-retry]').addEventListener('click', retry);
   }
 
   // "Read more" only shows when a description is actually cut off, which depends on the card width,
@@ -215,11 +277,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.addEventListener('click', e => {
     const button = e.target.closest('.more-link');
-    if (!button) return;
-    const text = button.closest('.overview-wrap').querySelector('.overview');
-    const expanded = text.classList.toggle('expanded');
-    button.setAttribute('aria-expanded', String(expanded));
-    button.textContent = expanded ? 'Show less' : 'Read more';
+    if (button) {
+      const text = button.closest('.overview-wrap').querySelector('.overview');
+      const expanded = text.classList.toggle('expanded');
+      button.setAttribute('aria-expanded', String(expanded));
+      button.textContent = expanded ? 'Show less' : 'Read more';
+      return;
+    }
+    if (e.target.closest('[data-clear-filters]')) clearFilters();
   });
 
   let resizeTimer;
@@ -231,7 +296,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.fonts.ready.then(() => updateOverviewToggles());
   }
 
-  // ---------- Filtering results by Movies / TV Shows ----------
+  // ---------- Summaries, filters and type toggles ----------
   function summaryText(count, forText, note) {
     return `${count} result${count === 1 ? '' : 's'} ${forText}${note}`;
   }
@@ -240,28 +305,86 @@ document.addEventListener('DOMContentLoaded', () => {
     return `<p class="results-summary" data-for="${escapeHtml(forText)}" data-note="${escapeHtml(note)}">${escapeHtml(summaryText(count, forText, note))}</p>`;
   }
 
+  const DECADES = { '2020s': [2020, 2029], '2010s': [2010, 2019], '2000s': [2000, 2009], before2000: [1000, 1999] };
+  const filters = { minRating: 0, decade: '' };
+
+  function filtersActive() {
+    return filters.minRating > 0 || filters.decade !== '';
+  }
+
+  function passesFilters(card) {
+    if (filters.minRating) {
+      const rating = parseFloat(card.dataset.rating);
+      if (!(rating >= filters.minRating)) return false;
+    }
+    if (filters.decade) {
+      const year = parseInt(card.dataset.year, 10);
+      const [from, to] = DECADES[filters.decade];
+      if (!(year >= from && year <= to)) return false;
+    }
+    return true;
+  }
+
   function refreshSummary(container) {
     const summary = container.querySelector('.results-summary');
     if (!summary) return;
-    const total = container.querySelectorAll('.card').length;
-    const visible = container.querySelectorAll('.card:not([hidden])').length;
-    summary.textContent = total > 0 && visible === 0
-      ? 'Nothing matches the selected filters. Turn Movies or TV Shows back on to see more.'
+    const total = container.querySelectorAll('.card[data-type]').length;
+    const visible = container.querySelectorAll('.card[data-type]:not([hidden])').length;
+
+    if (total > 0 && visible === 0) {
+      summary.innerHTML = filtersActive()
+        ? `${escapeHtml('No titles match these filters.')} <button type="button" class="link-btn" data-clear-filters>Clear filters</button>`
+        : escapeHtml('Nothing matches the selected filters. Turn Movies or TV Shows back on to see more.');
+      return;
+    }
+    summary.textContent = summary.hasAttribute('data-trending')
+      ? 'Trending now'
       : summaryText(visible, summary.dataset.for || '', summary.dataset.note || '');
   }
 
-  // Cards that don't match the selected toggles are hidden right away, and brought back if the
-  // toggle is switched on again.
+  // Shows the Filters button only when the visible tab has results.
+  function updateFilterBar() {
+    const container = currentTab === 'genre' ? genreResults : titleResults;
+    filterBar.hidden = !container.querySelector('.card[data-type]');
+    filtersBtn.dataset.active = String(filtersActive());
+  }
+
+  // Cards are hidden or shown from the type toggles and the filters together. Nothing is fetched
+  // again, so changing a filter is instant.
   function applyTypeFilter() {
     document.querySelectorAll('.card[data-type]').forEach(card => {
-      card.hidden = !selectedTypes[card.dataset.type];
+      card.hidden = !selectedTypes[card.dataset.type] || !passesFilters(card);
     });
     [titleResults, genreResults].forEach(container => {
       refreshSummary(container);
       updateOverviewToggles(container);
       queueDirectLinks(container);
     });
+    updateFilterBar();
   }
+
+  function clearFilters() {
+    filters.minRating = 0;
+    filters.decade = '';
+    filterRating.value = '0';
+    filterDecade.value = '';
+    applyTypeFilter();
+  }
+
+  filtersBtn.addEventListener('click', () => {
+    const open = filterPanel.hidden;
+    filterPanel.hidden = !open;
+    filtersBtn.setAttribute('aria-expanded', String(open));
+  });
+  filterRating.addEventListener('change', () => {
+    filters.minRating = Number(filterRating.value);
+    applyTypeFilter();
+  });
+  filterDecade.addEventListener('change', () => {
+    filters.decade = filterDecade.value;
+    applyTypeFilter();
+  });
+  clearFiltersBtn.addEventListener('click', clearFilters);
 
   // A fetch of 'both' covers any selection; a fetch of one type only covers that type.
   function covers(fetchedType, wantedType) {
@@ -311,6 +434,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ---------- Tabs ----------
   function selectTab(name) {
+    currentTab = name;
     tabs.forEach(tab => {
       const active = tab.dataset.tab === name;
       tab.setAttribute('aria-selected', String(active));
@@ -323,6 +447,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     loadMoreBtn.hidden = !(name === 'genre' && genreState.hasMore);
     updateOverviewToggles();
+    updateFilterBar();
   }
 
   tabs.forEach((tab, index) => {
@@ -335,6 +460,28 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // ---------- Trending (shown on load) ----------
+  // Trending always fetches both movies and shows; the toggles decide what is visible, so changing
+  // them never triggers a new request.
+  async function loadTrending() {
+    lastTitleQuery = '';
+    titleFetchedType = 'both';
+    showSkeleton(titleResults);
+    try {
+      const data = await apiGet({ action: 'trending' });
+      if (!Array.isArray(data) || data.length === 0) {
+        showMessage(titleResults, 'Trending titles are unavailable right now', 'Search above to find a movie or show.');
+        return;
+      }
+      titleResults.innerHTML =
+        '<p class="results-summary" data-trending>Trending now</p>' +
+        `<div class="grid">${data.map(cardHtml).join('')}</div>`;
+      applyTypeFilter();
+    } catch (err) {
+      showError(titleResults, err, loadTrending);
+    }
+  }
+
   // ---------- Title search ----------
   let lastTitleQuery = '';
   let titleFetchedType = null;
@@ -343,7 +490,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const type = currentType();
     lastTitleQuery = query;
     titleFetchedType = null;
-    showLoading(titleResults);
+    showSkeleton(titleResults);
     try {
       const data = await apiGet({ action: 'search', query, type });
       titleFetchedType = type;
@@ -360,7 +507,7 @@ document.addEventListener('DOMContentLoaded', () => {
         `<div class="grid">${data.map(cardHtml).join('')}</div>`;
       applyTypeFilter();
     } catch (err) {
-      showMessage(titleResults, 'Something went wrong', err.message, true);
+      showError(titleResults, err, () => runTitleSearch(query));
     }
   }
 
@@ -423,7 +570,7 @@ document.addEventListener('DOMContentLoaded', () => {
       genreState.hasMore = false;
       genreState.seen = new Set();
       loadMoreBtn.hidden = true;
-      showLoading(genreResults);
+      showSkeleton(genreResults);
     } else {
       loadMoreBtn.disabled = true;
       loadMoreBtn.textContent = 'Loading…';
@@ -462,7 +609,11 @@ document.addEventListener('DOMContentLoaded', () => {
       loadMoreBtn.hidden = !genreState.hasMore;
       applyTypeFilter();
     } catch (err) {
-      showMessage(genreResults, 'Something went wrong', err.message, true);
+      if (reset) {
+        showError(genreResults, err, () => loadGenreResults(true));
+      } else {
+        showError(genreResults, err, () => loadGenreResults(false), { append: true });
+      }
     } finally {
       loadMoreBtn.disabled = false;
       loadMoreBtn.textContent = 'Load more';
@@ -476,4 +627,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loadMoreBtn.addEventListener('click', () => loadGenreResults(false));
   loadGenres();
+  loadTrending();
 });
