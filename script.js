@@ -114,6 +114,8 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ---------- Direct links (loaded automatically) ----------
+  // Each card's streaming data from the Streaming Availability API is the source of truth for the
+  // Free filter. A card only counts as free once that data confirms a free option.
   const MAX_WORKERS = 3;
   const upgradeQueue = [];
   let activeWorkers = 0;
@@ -121,21 +123,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function requestDirectLinks(imdbId) {
     const data = await apiGet({ action: 'streaming', imdb: imdbId });
-    return chipsHtml(Array.isArray(data.streaming) ? data.streaming : [], '');
+    const streaming = Array.isArray(data.streaming) ? data.streaming : [];
+    return { html: chipsHtml(streaming, ''), streaming };
   }
 
   async function upgradeCard(item) {
     const { el, show } = item;
-    let html = linkCache.get(show.imdbId);
+    const card = el.closest('.card');
+    let result = linkCache.get(show.imdbId);
 
-    if (!html) {
+    if (!result) {
       try {
-        html = await requestDirectLinks(show.imdbId);
+        result = await requestDirectLinks(show.imdbId);
       } catch (err) {
         if (err.status === 429) {
           await sleep(1200); // might only be a per-second limit, so try once more
           try {
-            html = await requestDirectLinks(show.imdbId);
+            result = await requestDirectLinks(show.imdbId);
           } catch (retryErr) {
             if (retryErr.status === 429 || retryErr.status === 503) {
               directLinksOff = true;
@@ -147,11 +151,17 @@ document.addEventListener('DOMContentLoaded', () => {
           upgradeQueue.length = 0;
         }
       }
-      if (html) linkCache.set(show.imdbId, html);
+      if (result) linkCache.set(show.imdbId, result);
     }
 
-    // If anything went wrong the general links stay in place, so the card is never empty.
-    if (html && el.isConnected) el.innerHTML = html;
+    // If the lookup failed, the general links stay and the card stays unverified, so Free hides it.
+    if (!result || !el.isConnected) return;
+    el.innerHTML = result.html || NOT_STREAMING;
+    if (card) {
+      card.dataset.verified = 'true';
+      card.dataset.free = result.streaming.some(opt => opt.type === 'free') ? 'true' : 'false';
+    }
+    if (filters.free) applyTypeFilter();
   }
 
   async function runWorker() {
@@ -161,10 +171,13 @@ document.addEventListener('DOMContentLoaded', () => {
     activeWorkers -= 1;
   }
 
+  // Cards are checked unless a toggle or other filter already hides them. Titles hidden only
+  // because Free is waiting for their check are still checked.
   function queueDirectLinks(root) {
     if (directLinksOff) return;
     root.querySelectorAll('.where-body[data-show-id]:not([data-queued])').forEach(el => {
-      if (el.closest('.card')?.hidden) return; // hidden cards are queued once they're shown again
+      const card = el.closest('.card');
+      if (!card || !shouldVerify(card)) return;
       el.dataset.queued = '1';
       const show = showsById.get(el.dataset.showId);
       if (!show || !show.imdbId || !Array.isArray(show.streaming) || show.streaming.length === 0) return;
@@ -193,7 +206,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const streaming = Array.isArray(show.streaming) ? show.streaming : [];
     const serviceNames = [...new Set(streaming.map(opt => normalizeService(opt.name)).filter(Boolean))];
     // "Free" means free to watch or free with ads. Subscription-only and rent/buy titles don't count.
-    const free = streaming.some(opt => ['free', 'ads'].includes(opt.type)) ? 'true' : 'false';
 
     const poster = safeUrl(show.poster);
     const posterHtml = poster
@@ -201,7 +213,7 @@ document.addEventListener('DOMContentLoaded', () => {
       : '<div class="poster-fallback">No poster</div>';
 
     return `
-      <article class="card" data-type="${isSeries ? 'tv' : 'movie'}" data-rating="${typeof show.rating === 'number' ? show.rating : ''}" data-year="${escapeHtml(year)}" data-runtime="${show.runtime || ''}" data-services="${escapeHtml(serviceNames.join('|'))}" data-free="${free}">
+      <article class="card" data-type="${isSeries ? 'tv' : 'movie'}" data-rating="${typeof show.rating === 'number' ? show.rating : ''}" data-year="${escapeHtml(year)}" data-runtime="${show.runtime || ''}" data-services="${escapeHtml(serviceNames.join('|'))}" data-free="false" data-verified="${streaming.length ? 'false' : 'true'}">
         <div class="poster">${posterHtml}</div>
         <div class="card-body">
           <h3 class="card-title">${escapeHtml(title)}${year ? ` <span class="year">(${escapeHtml(year)})</span>` : ''}</h3>
@@ -238,11 +250,13 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>`).join('');
     container.innerHTML = `<p class="sr-only">Loading results</p><div class="grid">${cards}</div>`;
+    syncSections();
   }
 
   function showMessage(container, heading, body) {
     container.hidden = false;
     container.innerHTML = `<div class="message"><h3>${escapeHtml(heading)}</h3><p>${escapeHtml(body)}</p></div>`;
+    syncSections();
   }
 
   // Shows a plain-language error with a Try again button. With append, the error is added below
@@ -263,6 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
       container.innerHTML = '';
     }
     container.appendChild(node);
+    syncSections();
     if (retry) node.querySelector('[data-retry]').addEventListener('click', retry);
   }
 
@@ -351,7 +366,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  function passesFilters(card) {
+  function passesOtherFilters(card) {
     if (filters.service) {
       const names = (card.dataset.services || '').split('|');
       if (!names.includes(filters.service)) return false;
@@ -363,17 +378,29 @@ document.addEventListener('DOMContentLoaded', () => {
       const [from, to] = RUNTIME_RANGES[filters.runtime];
       if (minutes < from || minutes > to) return false;
     }
-    if (filters.free && card.dataset.free !== 'true') return false;
-    if (filters.minRating) {
-      const rating = parseFloat(card.dataset.rating);
-      if (!(rating >= filters.minRating)) return false;
-    }
     if (filters.decade) {
       const year = parseInt(card.dataset.year, 10);
       const [from, to] = DECADES[filters.decade];
       if (!(year >= from && year <= to)) return false;
     }
     return true;
+  }
+
+  // With Free on, a title only shows once its live availability is checked and it is free.
+  function passesFilters(card) {
+    if (!passesOtherFilters(card)) return false;
+    if (filters.free && !(card.dataset.verified === 'true' && card.dataset.free === 'true')) return false;
+    return true;
+  }
+
+  // A card needs checking when no toggle or other filter hides it.
+  function shouldVerify(card) {
+    return Boolean(selectedTypes[card.dataset.type]) && passesOtherFilters(card);
+  }
+
+  function hasPendingChecks(container) {
+    return [...container.querySelectorAll('.card[data-type]')]
+      .some(card => card.dataset.verified !== 'true' && shouldVerify(card));
   }
 
   function refreshSummary(container) {
@@ -383,9 +410,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const visible = container.querySelectorAll('.card[data-type]:not([hidden])').length;
 
     if (total > 0 && visible === 0) {
-      summary.innerHTML = filtersActive()
-        ? `${escapeHtml('No titles match these filters.')} <button type="button" class="link-btn" data-clear-filters>Clear filters</button>`
-        : escapeHtml('Nothing matches the selected filters. Turn Movies or TV Shows back on to see more.');
+      if (filters.free && directLinksOff) {
+        summary.textContent = "Free titles can't be checked right now. Try again later.";
+      } else if (filters.free && hasPendingChecks(container)) {
+        summary.textContent = 'Checking which titles are free…';
+      } else if (filtersActive()) {
+        summary.innerHTML = `${escapeHtml('No titles match these filters.')} <button type="button" class="link-btn" data-clear-filters>Clear filters</button>`;
+      } else {
+        summary.textContent = 'Nothing matches the selected filters. Turn Movies or TV Shows back on to see more.';
+      }
       return;
     }
     summary.textContent = summary.dataset.trending
@@ -413,6 +446,7 @@ document.addEventListener('DOMContentLoaded', () => {
       queueDirectLinks(container);
     });
     updateFilterBar();
+    syncSections();
   }
 
   // Keeps the Title and Genre popovers showing the same choices.
@@ -601,6 +635,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // Shows the title results on the By Title tab, and on By Genre only until a genre is chosen.
+  function syncSections() {
+    const titleHas = titleResults.innerHTML.trim() !== '';
+    const genreHas = genreResults.innerHTML.trim() !== '';
+    const onGenre = currentTab === 'genre';
+    titleResults.hidden = !titleHas || (onGenre && genreHas);
+    genreResults.hidden = !genreHas || !onGenre;
+  }
+
   // ---------- Tabs ----------
   function selectTab(name) {
     currentTab = name;
@@ -610,10 +653,7 @@ document.addEventListener('DOMContentLoaded', () => {
       tab.tabIndex = active ? 0 : -1;
     });
     panels.forEach(panel => { panel.hidden = panel.dataset.panel !== name; });
-    document.querySelectorAll('[data-results]').forEach(section => {
-      const hasContent = section.innerHTML.trim() !== '';
-      section.hidden = section.dataset.results !== name || !hasContent;
-    });
+    syncSections();
     loadMoreBtn.hidden = !(name === 'genre' && genreState.hasMore);
     updateOverviewToggles();
     updateFilterBar();
@@ -809,9 +849,9 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     genreState.genre = '';
-    genreResults.hidden = true;
     genreResults.innerHTML = '';
     loadMoreBtn.hidden = true;
+    syncSections();
   });
 
   loadMoreBtn.addEventListener('click', () => loadGenreResults(false));

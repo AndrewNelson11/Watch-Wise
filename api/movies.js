@@ -291,7 +291,7 @@ export default async function handler(request, response) {
         ...(tv.results || []).slice(0, 15).map(r => ({ ...r, mediaType: 'tv' }))
       ].sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
       const shows = (await withDetails(items))
-        .filter(show => isFree(show))
+        .filter(show => show.imdbId && isFree(show))
         .slice(0, 20);
       response.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate');
       return response.status(200).json(shows);
