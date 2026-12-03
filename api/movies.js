@@ -265,6 +265,38 @@ export default async function handler(request, response) {
       return response.status(200).json(shows);
     }
 
+    if (action === 'popular') {
+      // Popular titles that are free to watch or free with ads, movies and shows together. Used
+      // when the Free filter is on, so every title in the list is genuinely free.
+      const [movies, tv] = await Promise.all([
+        tmdb('/discover/movie', {
+          sort_by: 'popularity.desc',
+          'vote_count.gte': '100',
+          watch_region: COUNTRY,
+          with_watch_monetization_types: 'free|ads',
+          include_adult: 'false',
+          language: 'en-US'
+        }),
+        tmdb('/discover/tv', {
+          sort_by: 'popularity.desc',
+          'vote_count.gte': '50',
+          watch_region: COUNTRY,
+          with_watch_monetization_types: 'free|ads',
+          include_adult: 'false',
+          language: 'en-US'
+        })
+      ]);
+      const items = [
+        ...(movies.results || []).slice(0, 15).map(r => ({ ...r, mediaType: 'movie' })),
+        ...(tv.results || []).slice(0, 15).map(r => ({ ...r, mediaType: 'tv' }))
+      ].sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+      const shows = (await withDetails(items))
+        .filter(show => isFree(show))
+        .slice(0, 20);
+      response.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate');
+      return response.status(200).json(shows);
+    }
+
     if (action === 'trending') {
       // What people are watching this week, movies and shows together. The page's toggles decide
       // which of the two is shown. Only titles with a US way to watch are kept.

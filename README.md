@@ -10,7 +10,8 @@ Find what to watch, and where to stream it. Search movies and TV shows by title,
 - Search movies and TV shows together by default, or switch to just one with the Movies / TV Shows toggles
 - Browse by genre: trending, well-known titles that are streamable in the US, with Load more pagination
 - Direct links into each streaming service for every way to watch (subscription and free first, rent/buy last)
-- Trending titles on load, with skeleton loading placeholders
+- Trending titles on load (switching to popular free titles when Free is on), with skeleton loading placeholders
+- Choosing a genre searches straight away
 - Filters popover beside the search button (streaming service, minimum rating, release year, runtime and free titles), shown as removable chips above the results. Free searches and genre browsing ask the API only for titles free to watch or free with ads, applied instantly to the results on screen
 - Plain-language error messages with a Try again button
 - Compact, responsive layout: two columns of results, three on wide screens, with a "Read more" control on long descriptions

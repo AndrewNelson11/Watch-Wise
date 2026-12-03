@@ -388,9 +388,8 @@ document.addEventListener('DOMContentLoaded', () => {
         : escapeHtml('Nothing matches the selected filters. Turn Movies or TV Shows back on to see more.');
       return;
     }
-    summary.textContent = summary.hasAttribute('data-trending')
-      ? 'Trending now'
-      : summaryText(visible, summary.dataset.for || '', summary.dataset.note || '');
+    summary.textContent = summary.dataset.trending
+      || summaryText(visible, summary.dataset.for || '', summary.dataset.note || '');
   }
 
   // Shows the Filters button only when the visible tab has results.
@@ -441,8 +440,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Turning Free on or off changes what the server returns, so the current search or genre is fetched again.
   function refetchForFree() {
     if (lastTitleQuery) runTitleSearch(lastTitleQuery);
+    else loadTrending();
     if (genreState.genre) loadGenreResults(true, true);
-    if (!lastTitleQuery && !genreState.genre) applyTypeFilter();
   }
 
   function setFree(value) {
@@ -632,19 +631,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ---------- Trending (shown on load) ----------
   // Trending always fetches both movies and shows; the toggles decide what is visible, so changing
-  // them never triggers a new request.
+  // them never triggers a new request. With Free on, the list is popular free titles instead, so
+  // every title shown is genuinely free to watch.
   async function loadTrending() {
     lastTitleQuery = '';
     titleFetchedType = 'both';
+    const free = filters.free;
+    const label = free ? 'Popular free titles' : 'Trending now';
     showSkeleton(titleResults);
     try {
-      const data = await apiGet({ action: 'trending' });
+      const data = await apiGet({ action: free ? 'popular' : 'trending' });
       if (!Array.isArray(data) || data.length === 0) {
-        showMessage(titleResults, 'Trending titles are unavailable right now', 'Search above to find a movie or show.');
+        showMessage(titleResults, `${label} aren't available right now`, 'Search above to find a movie or show.');
         return;
       }
       titleResults.innerHTML =
-        '<p class="results-summary" data-trending>Trending now</p>' +
+        `<p class="results-summary" data-trending="${label}">${label}</p>` +
         `<div class="grid">${data.map(cardHtml).join('')}</div>`;
       applyTypeFilter();
     } catch (err) {
@@ -798,6 +800,18 @@ document.addEventListener('DOMContentLoaded', () => {
   genreForm.addEventListener('submit', e => {
     e.preventDefault();
     loadGenreResults(true);
+  });
+
+  // Choosing a genre searches straight away. Choosing "Choose a genre" again clears the list.
+  genreSelect.addEventListener('change', () => {
+    if (genreSelect.value) {
+      loadGenreResults(true);
+      return;
+    }
+    genreState.genre = '';
+    genreResults.hidden = true;
+    genreResults.innerHTML = '';
+    loadMoreBtn.hidden = true;
   });
 
   loadMoreBtn.addEventListener('click', () => loadGenreResults(false));
