@@ -145,7 +145,7 @@ a {
 /* Search card */
 
 .search-card {
-  padding: 16px 0;
+  padding: 16px 0 0;
 }
 
 .tabs {
@@ -291,11 +291,11 @@ a {
 /* Results */
 
 .results {
-  margin-top: 24px;
+  margin-top: 16px;
 }
 
 .results-summary {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   color: var(--muted);
   font-size: 0.95rem;
 }
@@ -636,7 +636,7 @@ a {
   }
 
   .search-card {
-    padding: 16px 0 14px;
+    padding: 16px 0 0;
   }
 
   .search-head {
@@ -644,11 +644,11 @@ a {
   }
 
   .results {
-    margin-top: 20px;
+    margin-top: 16px;
   }
 
   .results-summary {
-    margin-bottom: 12px;
+    margin-bottom: 16px;
   }
 
   .grid {

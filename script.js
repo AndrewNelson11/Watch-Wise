@@ -472,18 +472,18 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Turning Free on or off changes what the server returns, so the current search or genre is fetched again.
-  // The title list only changes while the By Title tab is open. If something changes while On By
-  // Genre, it is refreshed the next time By Title is chosen.
-  let titleNeedsRefresh = false;
+  // Which results are on screen. The tabs only switch the search form; the results stay until a
+  // new title search or genre is loaded.
+  let activeSection = 'title';
 
-  function refetchTitle() {
-    if (lastTitleQuery) runTitleSearch(lastTitleQuery);
-    else loadTrending();
+  // Background refreshes (Free or the type toggles changed) update the list without showing it.
+  function refetchTitle(activate = false) {
+    if (lastTitleQuery) runTitleSearch(lastTitleQuery, activate);
+    else loadTrending({ activate });
   }
 
   function refetchForFree() {
-    if (currentTab === 'title') refetchTitle();
-    else titleNeedsRefresh = true;
+    refetchTitle();
     if (genreState.genre) loadGenreResults(true, true);
   }
 
@@ -609,8 +609,7 @@ document.addEventListener('DOMContentLoaded', () => {
     applyTypeFilter();
     const wanted = currentType();
     if (lastTitleQuery && titleFetchedType && !covers(titleFetchedType, wanted)) {
-      if (currentTab === 'title') runTitleSearch(lastTitleQuery);
-      else titleNeedsRefresh = true;
+      runTitleSearch(lastTitleQuery, false);
     }
     if (genreState.genre && genreState.type && !covers(genreState.type, wanted)) {
       loadGenreResults(true, true);
@@ -645,22 +644,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Shows the title results on the By Title tab, and on By Genre only until a genre is chosen.
+  // Shows whichever results were loaded last, and the Load more button for genre results.
   function syncSections() {
-    const titleHas = titleResults.innerHTML.trim() !== '';
-    const genreHas = genreResults.innerHTML.trim() !== '';
-    const onGenre = currentTab === 'genre';
-    titleResults.hidden = !titleHas || (onGenre && genreHas);
-    genreResults.hidden = !genreHas || !onGenre;
+    const showGenre = activeSection === 'genre' && genreResults.innerHTML.trim() !== '';
+    const showTitle = !showGenre && titleResults.innerHTML.trim() !== '';
+    titleResults.hidden = !showTitle;
+    genreResults.hidden = !showGenre;
+    loadMoreBtn.hidden = !(showGenre && genreState.hasMore);
   }
 
   // ---------- Tabs ----------
   function selectTab(name) {
     currentTab = name;
-    if (name === 'title' && titleNeedsRefresh) {
-      titleNeedsRefresh = false;
-      refetchTitle();
-    }
     tabs.forEach(tab => {
       const active = tab.dataset.tab === name;
       tab.setAttribute('aria-selected', String(active));
@@ -668,7 +663,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     panels.forEach(panel => { panel.hidden = panel.dataset.panel !== name; });
     syncSections();
-    loadMoreBtn.hidden = !(name === 'genre' && genreState.hasMore);
     updateOverviewToggles();
     updateFilterBar();
   }
@@ -687,7 +681,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Trending always fetches both movies and shows; the toggles decide what is visible, so changing
   // them never triggers a new request. With Free on, the list is popular free titles instead, so
   // every title shown is genuinely free to watch.
-  async function loadTrending() {
+  async function loadTrending({ activate = false } = {}) {
+    if (activate) activeSection = 'title';
     lastTitleQuery = '';
     titleFetchedType = 'both';
     const free = filters.free;
@@ -704,7 +699,7 @@ document.addEventListener('DOMContentLoaded', () => {
         `<div class="grid">${data.map(cardHtml).join('')}</div>`;
       applyTypeFilter();
     } catch (err) {
-      showError(titleResults, err, loadTrending);
+      showError(titleResults, err, () => loadTrending({ activate: true }));
     }
   }
 
@@ -712,8 +707,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let lastTitleQuery = '';
   let titleFetchedType = null;
 
-  async function runTitleSearch(query) {
+  async function runTitleSearch(query, activate = true) {
     const type = currentType();
+    if (activate) activeSection = 'title';
     lastTitleQuery = query;
     titleFetchedType = null;
     showSkeleton(titleResults);
@@ -794,6 +790,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!refresh) {
         genreState.genre = genreSelect.value;
         genreState.label = genreSelect.options[genreSelect.selectedIndex].textContent;
+        activeSection = 'genre';
       }
       genreState.type = currentType();
       genreState.page = 0;
@@ -865,10 +862,11 @@ document.addEventListener('DOMContentLoaded', () => {
     genreState.genre = '';
     genreResults.innerHTML = '';
     loadMoreBtn.hidden = true;
+    activeSection = 'title';
     syncSections();
   });
 
   loadMoreBtn.addEventListener('click', () => loadGenreResults(false));
   loadGenres();
-  loadTrending();
+  loadTrending({ activate: true });
 });
