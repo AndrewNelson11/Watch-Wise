@@ -146,7 +146,6 @@ a {
 
 .search-card {
   padding: 16px 0;
-  border-bottom: 1px solid var(--line);
 }
 
 .tabs {
@@ -773,13 +772,14 @@ a {
 }
 
 .filter-free {
-  height: 38px;
-  padding: 0 14px;
+  width: 100%;
+  height: 46px;
+  padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--bg);
-  color: var(--text-soft);
-  font: 600 0.95rem var(--font-body);
+  color: var(--text);
+  font: 400 0.95rem var(--font-body);
   text-align: left;
   cursor: pointer;
   transition: background-color 0.15s, color 0.15s, border-color 0.15s;

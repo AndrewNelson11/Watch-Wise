@@ -472,9 +472,18 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Turning Free on or off changes what the server returns, so the current search or genre is fetched again.
-  function refetchForFree() {
+  // The title list only changes while the By Title tab is open. If something changes while On By
+  // Genre, it is refreshed the next time By Title is chosen.
+  let titleNeedsRefresh = false;
+
+  function refetchTitle() {
     if (lastTitleQuery) runTitleSearch(lastTitleQuery);
     else loadTrending();
+  }
+
+  function refetchForFree() {
+    if (currentTab === 'title') refetchTitle();
+    else titleNeedsRefresh = true;
     if (genreState.genre) loadGenreResults(true, true);
   }
 
@@ -600,7 +609,8 @@ document.addEventListener('DOMContentLoaded', () => {
     applyTypeFilter();
     const wanted = currentType();
     if (lastTitleQuery && titleFetchedType && !covers(titleFetchedType, wanted)) {
-      runTitleSearch(lastTitleQuery);
+      if (currentTab === 'title') runTitleSearch(lastTitleQuery);
+      else titleNeedsRefresh = true;
     }
     if (genreState.genre && genreState.type && !covers(genreState.type, wanted)) {
       loadGenreResults(true, true);
@@ -647,6 +657,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // ---------- Tabs ----------
   function selectTab(name) {
     currentTab = name;
+    if (name === 'title' && titleNeedsRefresh) {
+      titleNeedsRefresh = false;
+      refetchTitle();
+    }
     tabs.forEach(tab => {
       const active = tab.dataset.tab === name;
       tab.setAttribute('aria-selected', String(active));
