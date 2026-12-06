@@ -8,6 +8,9 @@ const COUNTRY = 'US';
 const SEARCH_LIMIT = 12;
 
 const WATCHMODE_BASE = 'https://api.watchmode.com/v1';
+const QUOTA_CACHE_MS = 5 * 60 * 1000;
+const QUOTA_RESERVE = 25; // credits kept back so the last few checks aren't cut off mid-search
+let quotaCache = { at: 0, value: null };
 // Watchmode source types mapped to the names the site uses.
 const WM_TYPE = { sub: 'subscription', free: 'free', rent: 'rent', buy: 'buy', purchase: 'buy' };
 // Services that are genuinely free to watch with ads and no subscription. Watchmode also lists
@@ -225,6 +228,28 @@ export default async function handler(request, response) {
       const streaming = await streamingLinks(imdb);
       response.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate');
       return response.status(200).json({ streaming });
+    }
+
+    if (action === 'quota') {
+      // Tells the page whether the Free filter can be checked this month. Checking the status costs no credits.
+      if (!process.env.WATCHMODE_API_KEY) return response.status(200).json({ freeAvailable: false });
+      if (!quotaCache.value || Date.now() - quotaCache.at > QUOTA_CACHE_MS) {
+        try {
+          const res = await fetch(`${WATCHMODE_BASE}/status/`, {
+            headers: { 'X-API-Key': process.env.WATCHMODE_API_KEY, accept: 'application/json' }
+          });
+          if (!res.ok) throw new Error(`status ${res.status}`);
+          const data = await res.json();
+          const remaining = Number(data.quota) - Number(data.quotaUsed);
+          // If the numbers can't be read, keep Free available rather than hiding it by mistake.
+          const freeAvailable = !Number.isFinite(remaining) || remaining > QUOTA_RESERVE;
+          quotaCache = { at: Date.now(), value: { freeAvailable } };
+        } catch {
+          return response.status(200).json({ freeAvailable: true });
+        }
+      }
+      response.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate');
+      return response.status(200).json(quotaCache.value);
     }
 
     if (action !== 'genres' && !process.env.TMDB_ACCESS_TOKEN) {

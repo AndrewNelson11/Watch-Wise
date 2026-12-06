@@ -61,5 +61,9 @@ vercel dev
 2. Import it in Vercel with the framework preset set to Other and no build command.
 3. Add `TMDB_ACCESS_TOKEN` (your TMDB API Read Access Token) and `WATCHMODE_API_KEY` (your Watchmode API key) under Project Settings > Environment Variables, then redeploy.
 
+## Notes on data and limits
+Streaming availability comes from Watchmode's free tier, which has a monthly credit allowance. When the allowance runs low, the Free filter is hidden and the rest of the site continues to work normally. Availability data comes from third-party sources, so some links may occasionally be out of date.
+
+
 ## Attribution
 This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data is provided by Watchmode (https://www.watchmode.com/).

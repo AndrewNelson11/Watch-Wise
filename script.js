@@ -114,7 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ---------- Direct links (loaded automatically) ----------
-  // Each card's streaming data from the Streaming Availability API is the source of truth for the
+  // Each card's streaming data from Watchmode is the source of truth for the
   // Free filter. A card only counts as free once that data confirms a free option.
   const MAX_WORKERS = 3;
   const upgradeQueue = [];
@@ -472,6 +472,26 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Turning Free on or off changes what the server returns, so the current search or genre is fetched again.
+  // Whether Free can be checked this month. When the Watchmode credits run out, the Free option is
+  // hidden and the rest of the site keeps working.
+  let freeAvailable = true;
+
+  function applyFreeAvailability(available) {
+    if (available === freeAvailable) return;
+    freeAvailable = available;
+    filterFreeButtons.forEach(button => { button.parentElement.hidden = !available; });
+    if (!available && filters.free) setFree(false);
+  }
+
+  async function loadFreeAvailability() {
+    try {
+      const data = await apiGet({ action: 'quota' });
+      applyFreeAvailability(data.freeAvailable !== false);
+    } catch {
+      // Keep the current state if the check itself fails.
+    }
+  }
+
   // Which results are on screen. The tabs only switch the search form; the results stay until a
   // new title search or genre is loaded.
   let activeSection = 'title';
@@ -882,4 +902,6 @@ document.addEventListener('DOMContentLoaded', () => {
   loadMoreBtn.addEventListener('click', () => loadGenreResults(false));
   loadGenres();
   loadTrending({ activate: true });
+  loadFreeAvailability();
+  setInterval(loadFreeAvailability, 5 * 60 * 1000);
 });
