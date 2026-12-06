@@ -859,8 +859,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // Search on the By Genre tab reruns the chosen genre. With no genre chosen, there is nothing to run.
   genreForm.addEventListener('submit', e => {
     e.preventDefault();
+    if (!genreSelect.value) return;
     loadGenreResults(true);
   });
 
