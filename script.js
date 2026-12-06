@@ -707,9 +707,20 @@ document.addEventListener('DOMContentLoaded', () => {
   let lastTitleQuery = '';
   let titleFetchedType = null;
 
+  // A new title search replaces any genre search, and the genre dropdown goes back to its first option.
+  function clearGenreSearch() {
+    genreState.genre = '';
+    genreSelect.value = '';
+    genreResults.innerHTML = '';
+    loadMoreBtn.hidden = true;
+  }
+
   async function runTitleSearch(query, activate = true) {
     const type = currentType();
-    if (activate) activeSection = 'title';
+    if (activate) {
+      activeSection = 'title';
+      clearGenreSearch();
+    }
     lastTitleQuery = query;
     titleFetchedType = null;
     showSkeleton(titleResults);
