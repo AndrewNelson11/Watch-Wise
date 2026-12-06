@@ -1,13 +1,15 @@
 // Vercel serverless function: keeps the API credentials out of the browser.
 // - TMDB_ACCESS_TOKEN (TMDB "API Read Access Token"): search, popularity, details
-// - RAPIDAPI_KEY (Streaming Availability API): direct links into each streaming service
+// - WATCHMODE_API_KEY (Watchmode API): where each title streams in the US, with direct links
 
 const TMDB = 'https://api.themoviedb.org/3';
 const IMG = 'https://image.tmdb.org/t/p/w342';
 const COUNTRY = 'US';
 const SEARCH_LIMIT = 12;
 
-const SA_HOST = 'streaming-availability.p.rapidapi.com';
+const WATCHMODE_BASE = 'https://api.watchmode.com/v1';
+// Watchmode source types mapped to the names the site uses.
+const WM_TYPE = { sub: 'subscription', free: 'free', rent: 'rent', buy: 'buy', purchase: 'buy' };
 // Genres shown in the site's dropdown. TMDB uses different genre ids for movies and TV shows, so
 // each entry maps to the matching id for each (a pipe means "either of these"). Some genres only
 // exist for movies in TMDB (Horror, Thriller and so on) even though TV shows of that kind exist,
@@ -65,7 +67,7 @@ async function genreFilter(entry, kind) {
 
 const LINK_CACHE_MS = 24 * 60 * 60 * 1000;
 const linkCache = new Map(); // imdbId -> { at, streaming } (reused while the function instance stays warm)
-const SA_TYPE_ORDER = { subscription: 0, free: 1, addon: 2, rent: 3, buy: 4 };
+const SOURCE_ORDER = { subscription: 0, free: 1, addon: 2, rent: 3, buy: 4 };
 
 async function tmdb(path, params = {}) {
   const url = new URL(TMDB + path);
@@ -84,32 +86,32 @@ async function tmdb(path, params = {}) {
   return res.json();
 }
 
-// Direct streaming links for one title (looked up by IMDb id), best options first.
+// Where one title streams in the US (looked up by IMDb id), best options first.
 async function streamingLinks(imdbId) {
   const cached = linkCache.get(imdbId);
   if (cached && Date.now() - cached.at < LINK_CACHE_MS) return cached.streaming;
 
-  const url = new URL(`https://${SA_HOST}/shows/${imdbId}`);
-  url.searchParams.set('country', 'us');
-  url.searchParams.set('output_language', 'en');
+  const url = new URL(`${WATCHMODE_BASE}/title/${imdbId}/sources/`);
+  url.searchParams.set('regions', 'US');
   const res = await fetch(url, {
-    headers: { 'x-rapidapi-key': process.env.RAPIDAPI_KEY, 'x-rapidapi-host': SA_HOST }
+    headers: { 'X-API-Key': process.env.WATCHMODE_API_KEY, accept: 'application/json' }
   });
   if (!res.ok) {
-    const err = new Error(`Streaming Availability responded with ${res.status}`);
+    const err = new Error(`Watchmode responded with ${res.status}`);
     err.status = res.status;
     throw err;
   }
-  const show = await res.json();
-  const options = Array.isArray(show.streamingOptions?.us) ? show.streamingOptions.us : [];
-  const sorted = [...options].sort((a, b) => (SA_TYPE_ORDER[a.type] ?? 9) - (SA_TYPE_ORDER[b.type] ?? 9));
+  const rows = await res.json();
+  const mapped = (Array.isArray(rows) ? rows : [])
+    .map(row => ({ name: row.name, type: WM_TYPE[row.type], link: row.web_url }))
+    .filter(row => row.name && row.type && row.link);
+  const sorted = mapped.sort((a, b) => (SOURCE_ORDER[a.type] ?? 9) - (SOURCE_ORDER[b.type] ?? 9));
   const seen = new Set();
   const streaming = [];
-  sorted.forEach(opt => {
-    const name = typeof opt.service === 'string' ? opt.service : opt.service?.name;
-    if (!name || !opt.link || seen.has(name)) return;
-    seen.add(name);
-    streaming.push({ name, type: opt.type, link: opt.link });
+  sorted.forEach(row => {
+    if (seen.has(row.name)) return;
+    seen.add(row.name);
+    streaming.push(row);
   });
   if (linkCache.size > 500) linkCache.clear();
   linkCache.set(imdbId, { at: Date.now(), streaming });
@@ -207,7 +209,7 @@ export default async function handler(request, response) {
 
   try {
     if (action === 'streaming') {
-      if (!process.env.RAPIDAPI_KEY) return response.status(503).json({ error: 'Direct links not configured' });
+      if (!process.env.WATCHMODE_API_KEY) return response.status(503).json({ error: 'Availability lookup not configured' });
       if (!/^tt\d+$/.test(String(imdb))) return response.status(400).json({ error: 'Invalid id' });
       const streaming = await streamingLinks(imdb);
       response.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate');

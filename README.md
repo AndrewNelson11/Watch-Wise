@@ -12,7 +12,7 @@ Find what to watch, and where to stream it. Search movies and TV shows by title,
 - Direct links into each streaming service for every way to watch (subscription and free first, rent/buy last)
 - Trending titles on load (switching to popular free titles when Free is on), with skeleton loading placeholders
 - Choosing a genre searches straight away
-- Filters popover beside the search button (streaming service, minimum rating, release year, runtime and free titles), shown as removable chips above the results. Free searches and genre browsing start from titles TMDB lists as free, and each one is then confirmed against the Streaming Availability data, so a title only counts as free when its service is free to watch, applied instantly to the results on screen
+- Filters popover beside the search button (streaming service, minimum rating, release year, runtime and free titles), shown as removable chips above the results. Free searches and genre browsing start from titles TMDB lists as free, and each one is then confirmed against Watchmode's availability data, so a title only counts as free when a service is free to watch, applied instantly to the results on screen
 - Plain-language error messages with a Try again button
 - Compact, responsive layout: two columns of results, three on wide screens, with a "Read more" control on long descriptions
 - Keyboard-accessible tabs and toggles, loading and error states
@@ -21,13 +21,13 @@ Find what to watch, and where to stream it. Search movies and TV shows by title,
 - HTML, CSS and vanilla JavaScript (no framework, no build step)
 - Vercel serverless function (Node.js) as an API proxy
 - [TMDB API](https://www.themoviedb.org/documentation/api) for search, popularity ranking, details and US availability
-- [Streaming Availability API](https://rapidapi.com/movie-of-the-night-movie-of-the-night-default/api/streaming-availability/details) (RapidAPI) for direct deep links into each service
+- [Watchmode API](https://api.watchmode.com/) for where each title streams in the US, with direct links into each service
 - Deployed on Vercel from GitHub
 
 ## How it works
 The browser never talks to the external APIs directly. `script.js` calls `/api/movies`, a serverless function that adds the API credentials from environment variables, queries TMDB and returns clean, ready-to-render results. This keeps the keys out of front-end code and out of the repo.
 
-Two APIs split the work: TMDB handles search and popularity, and the Streaming Availability API supplies direct links into Netflix, Max and so on. Cards first show TMDB's list of services, then each card is upgraded in the background with direct links (loaded a few at a time, cached in the browser and at the edge). If the direct-link lookup fails or the free daily limit is hit, the card keeps TMDB's general where-to-watch link.
+Two APIs split the work: TMDB handles search, popularity and artwork, and Watchmode supplies where each title streams in the US, with direct links into each service. Cards first show TMDB's list of services, then each card is upgraded in the background with Watchmode's links (loaded a few at a time, cached in the browser and on the server). If the lookup fails or the monthly limit is reached, the card keeps TMDB's general where-to-watch link.
 
 Other details worth noting:
 - Title search scores each match by how well known it is (vote count and popularity) plus a boost for exact title matches and for titles streamable in the US
@@ -52,14 +52,14 @@ The app needs the serverless function, so opening `index.html` directly won't fe
 
 ```
 npm i -g vercel
-printf "TMDB_ACCESS_TOKEN=your_token_here\nRAPIDAPI_KEY=your_key_here\n" > .env
+printf "TMDB_ACCESS_TOKEN=your_token_here\nWATCHMODE_API_KEY=your_key_here\n" > .env
 vercel dev
 ```
 
 ## Deploy
 1. Push the repo to GitHub.
 2. Import it in Vercel with the framework preset set to Other and no build command.
-3. Add `TMDB_ACCESS_TOKEN` (your TMDB API Read Access Token) and `RAPIDAPI_KEY` (your RapidAPI key) under Project Settings > Environment Variables, then redeploy.
+3. Add `TMDB_ACCESS_TOKEN` (your TMDB API Read Access Token) and `WATCHMODE_API_KEY` (your Watchmode API key) under Project Settings > Environment Variables, then redeploy.
 
 ## Attribution
-This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data is provided by JustWatch, with direct links from the Streaming Availability API.
+This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data is provided by Watchmode (https://www.watchmode.com/).
