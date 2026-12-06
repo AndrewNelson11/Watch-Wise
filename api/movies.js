@@ -10,6 +10,15 @@ const SEARCH_LIMIT = 12;
 const WATCHMODE_BASE = 'https://api.watchmode.com/v1';
 // Watchmode source types mapped to the names the site uses.
 const WM_TYPE = { sub: 'subscription', free: 'free', rent: 'rent', buy: 'buy', purchase: 'buy' };
+// Services that are genuinely free to watch with ads and no subscription. Watchmode also lists
+// subscription catalogs (such as Prime Video) under "free" in some cases, so only these count.
+// Add a service here to have its free titles counted.
+const FREE_SERVICE = /^(tubi|pluto|the roku channel|roku channel|crackle|plex|kanopy|hoopla)\b/i;
+
+// "Prime Video free" -> "Prime Video", "Tubi TV" stays "Tubi TV".
+function cleanServiceName(name) {
+  return String(name || '').replace(/\s+(free|with ads)$/i, '').trim();
+}
 // Genres shown in the site's dropdown. TMDB uses different genre ids for movies and TV shows, so
 // each entry maps to the matching id for each (a pipe means "either of these"). Some genres only
 // exist for movies in TMDB (Horror, Thriller and so on) even though TV shows of that kind exist,
@@ -103,8 +112,10 @@ async function streamingLinks(imdbId) {
   }
   const rows = await res.json();
   const mapped = (Array.isArray(rows) ? rows : [])
-    .map(row => ({ name: row.name, type: WM_TYPE[row.type], link: row.web_url }))
-    .filter(row => row.name && row.type && row.link);
+    .map(row => ({ name: cleanServiceName(row.name), type: WM_TYPE[row.type], link: row.web_url }))
+    .filter(row => row.name && row.type && row.link)
+    // A "free" row only counts when it is a real free-with-ads service.
+    .filter(row => row.type !== 'free' || FREE_SERVICE.test(row.name));
   const sorted = mapped.sort((a, b) => (SOURCE_ORDER[a.type] ?? 9) - (SOURCE_ORDER[b.type] ?? 9));
   const seen = new Set();
   const streaming = [];
