@@ -11,8 +11,10 @@ const WATCHMODE_BASE = 'https://api.watchmode.com/v1';
 const QUOTA_CACHE_MS = 5 * 60 * 1000;
 const QUOTA_RESERVE = 25; // credits kept back so the last few checks aren't cut off mid-search
 let quotaCache = { at: 0, value: null };
+
 // Watchmode source types mapped to the names the site uses.
 const WM_TYPE = { sub: 'subscription', free: 'free', rent: 'rent', buy: 'buy', purchase: 'buy' };
+
 // Services that are genuinely free to watch with ads and no subscription. Watchmode also lists
 // subscription catalogs (such as Prime Video) under "free" in some cases, so only these count.
 // Add a service here to have its free titles counted.
@@ -22,6 +24,7 @@ const FREE_SERVICE = /^(tubi|pluto|the roku channel|roku channel|crackle|plex|ka
 function cleanServiceName(name) {
   return String(name || '').replace(/\s+(free|with ads)$/i, '').trim();
 }
+
 // Genres shown in the site's dropdown. TMDB uses different genre ids for movies and TV shows, so
 // each entry maps to the matching id for each (a pipe means "either of these"). Some genres only
 // exist for movies in TMDB (Horror, Thriller and so on) even though TV shows of that kind exist,
@@ -198,15 +201,15 @@ function normalizeText(value) {
     .replace(/^(the|a|an) /, '');
 }
 
-// Google-style ranking: well-known titles first. Fame comes from how many people have voted on a
-// title (stable and hard to game), nudged by TMDB's popularity score. An exact or starting-with
-// title match gets a boost so "Batman" still puts Batman first, but an obscure title with the
-// same name can't beat a famous one.
 // True when a title can be watched in the US without a subscription (free or free with ads).
 function isFree(show) {
   return show.streaming.some(opt => opt.type === 'free' || opt.type === 'ads');
 }
 
+// Google-style ranking: well-known titles first. Fame comes from how many people have voted on a
+// title (stable and hard to game), nudged by TMDB's popularity score. An exact or starting-with
+// title match gets a boost so "Batman" still puts Batman first, but an obscure title with the
+// same name can't beat a famous one.
 function relevanceScore(item, query) {
   const q = normalizeText(query);
   const t = normalizeText(item.title || item.name);
@@ -366,8 +369,8 @@ export default async function handler(request, response) {
         return response.status(200).json({ results: [], page: pageNum, hasMore: false, types: [] });
       }
 
-      // With both types selected, each TMDB page is split in two halves (10 movies + 10 shows per
-      // page here) so a page of results stays the same size and uses the same number of lookups.
+      // When both types are selected, each page shows half movies and half shows, so a page keeps
+      // the same size and uses the same number of lookups as a single-type page.
       const split = kinds.length > 1;
       const tmdbPage = split ? Math.ceil(pageNum / 2) : pageNum;
       const secondHalf = split && pageNum % 2 === 0;

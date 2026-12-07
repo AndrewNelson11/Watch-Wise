@@ -41,6 +41,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   };
 
+  // Sends a request to /api/movies and turns failed responses into friendly errors.
   async function apiGet(params) {
     // Every request goes to the serverless function at /api/movies, which holds the API keys.
     const url = new URL('/api/movies', window.location.origin);
@@ -67,6 +68,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return response.json();
   }
 
+  // Escapes text before it is placed into HTML, so API data can't inject markup.
   function escapeHtml(value) {
     return String(value ?? '')
       .replace(/&/g, '&amp;')
@@ -94,6 +96,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const linkCache = new Map(); // direct-link chips already fetched this visit
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+  // Builds the service chips for a card. Each chip links to the title on that service.
   function chipsHtml(options, fallbackLink) {
     const html = options.map(opt => {
       const link = safeUrl(opt.link) || safeUrl(fallbackLink);
@@ -119,14 +122,16 @@ document.addEventListener('DOMContentLoaded', () => {
   const MAX_WORKERS = 3;
   const upgradeQueue = [];
   let activeWorkers = 0;
-  let directLinksOff = false; // set when the daily limit is hit or the lookup isn't configured
+  let directLinksOff = false; // set when the monthly limit is reached or the lookup isn't configured
 
+  // Fetches one title's streaming options from the server.
   async function requestDirectLinks(imdbId) {
     const data = await apiGet({ action: 'streaming', imdb: imdbId });
     const streaming = Array.isArray(data.streaming) ? data.streaming : [];
     return { html: chipsHtml(streaming, ''), streaming };
   }
 
+  // Replaces a card's general links with direct links and records whether it is free.
   async function upgradeCard(item) {
     const { el, show } = item;
     const card = el.closest('.card');
@@ -164,6 +169,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (filters.free) applyTypeFilter();
   }
 
+  // Works through the direct-link queue, so only a few requests run at once.
   async function runWorker() {
     while (upgradeQueue.length && !directLinksOff) {
       await upgradeCard(upgradeQueue.shift());
@@ -189,6 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // Returns the HTML for one result card.
   function cardHtml(show) {
     showsById.set(show.id, show);
     const title = show.title || 'Untitled';
@@ -253,6 +260,7 @@ document.addEventListener('DOMContentLoaded', () => {
     syncSections();
   }
 
+  // Shows a plain message (such as "no results") in place of the results.
   function showMessage(container, heading, body) {
     container.hidden = false;
     container.innerHTML = `<div class="message"><h3>${escapeHtml(heading)}</h3><p>${escapeHtml(body)}</p></div>`;
@@ -322,6 +330,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return `${count} result${count === 1 ? '' : 's'} ${forText}${note}`;
   }
 
+  // Builds the results line above a list, such as "12 results for ...".
   function summaryHtml(count, forText, note = '') {
     return `<p class="results-summary" data-for="${escapeHtml(forText)}" data-note="${escapeHtml(note)}">${escapeHtml(summaryText(count, forText, note))}</p>`;
   }
@@ -366,6 +375,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Applies the service, runtime, rating and year filters to one card.
   function passesOtherFilters(card) {
     if (filters.service) {
       const names = (card.dataset.services || '').split('|');
@@ -403,6 +413,7 @@ document.addEventListener('DOMContentLoaded', () => {
       .some(card => card.dataset.verified !== 'true' && shouldVerify(card));
   }
 
+  // Updates the results line to match what is visible, including the Free messages.
   function refreshSummary(container) {
     const summary = container.querySelector('.results-summary');
     if (!summary) return;
@@ -459,6 +470,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderActiveFilters();
   }
 
+  // Resets every filter and updates the results and the chips.
   function clearFilters() {
     filters.minRating = 0;
     filters.decade = '';
@@ -471,11 +483,11 @@ document.addEventListener('DOMContentLoaded', () => {
     else applyTypeFilter();
   }
 
-  // Turning Free on or off changes what the server returns, so the current search or genre is fetched again.
   // Whether Free can be checked this month. When the Watchmode credits run out, the Free option is
   // hidden and the rest of the site keeps working.
   let freeAvailable = true;
 
+  // Shows or hides the Free option based on whether Watchmode credits remain.
   function applyFreeAvailability(available) {
     if (available === freeAvailable) return;
     freeAvailable = available;
@@ -502,11 +514,13 @@ document.addEventListener('DOMContentLoaded', () => {
     else loadTrending({ activate });
   }
 
+  // Turning Free on or off changes what the server returns, so the current search or genre is fetched again.
   function refetchForFree() {
     refetchTitle();
     if (genreState.genre) loadGenreResults(true, true);
   }
 
+  // Turns the Free filter on or off, refetching results when the choice changes what the server returns.
   function setFree(value) {
     const changed = filters.free !== value;
     filters.free = value;
@@ -585,6 +599,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ).join('') + '<button type="button" class="link-btn" data-clear-filters>Clear all</button>';
   }
 
+  // Removes one filter, used by the chip close buttons.
   function removeFilter(key) {
     if (key === 'service') filters.service = '';
     if (key === 'minRating') filters.minRating = 0;
@@ -735,6 +750,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadMoreBtn.hidden = true;
   }
 
+  // Runs a title search. A search from the user clears any genre results.
   async function runTitleSearch(query, activate = true) {
     const type = currentType();
     if (activate) {
@@ -789,6 +805,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // exists for, so the dropdown only offers genres that fit the current toggles.
   let allGenres = [];
 
+  // Fills the genre dropdown with genres that fit the Movies and TV Shows toggles.
   function renderGenreOptions() {
     const previous = genreSelect.value;
     genreSelect.innerHTML = '<option value="">Choose a genre</option>';
@@ -804,6 +821,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (genreSelect.value !== previous) genreSelect.value = '';
   }
 
+  // Loads the genre list from the server once when the page starts.
   async function loadGenres() {
     try {
       allGenres = await apiGet({ action: 'genres' });
